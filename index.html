@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>JEJU-GO (제주고)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://maps.googleapis.com/maps/api/js?key=&callback=initMap" async defer></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;700;900&family=Bungee&display=swap');
+
+        :root {
+            --jeju-blue: #1E3A8A;
+            --jeju-orange: #F97316;
+            --jeju-emerald: #10b981;
+            --jeju-purple: #8b5cf6;
+            --jeju-pink: #f43f5e;
+            --jeju-yellow: #f59e0b;
+            --jeju-cyan: #06b6d4;
+            --jeju-brown: #78350f;
+            --paper-texture: url('https://www.transparenttextures.com/patterns/paper-fibers.png');
+        }
+
+        body, html {
+            margin: 0; padding: 0;
+            width: 100%; height: 100%;
+            font-family: 'Noto Sans KR', sans-serif;
+            overflow: hidden;
+            background-color: #f3f4f6;
+        }
+
+        .paper-effect { background-image: var(--paper-texture); }
+
+        #loading-screen {
+            position: fixed; inset: 0; z-index: 1000;
+            background: linear-gradient(rgba(0,0,0,0.3), rgba(0,0,0,0.6)), url('https://images.unsplash.com/photo-1542281286-9e0a16bb7366?auto=format&fit=crop&q=80&w=1200');
+            background-size: cover; background-position: center;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            transition: opacity 0.8s ease;
+        }
+        .loading-logo-main { font-family: 'Bungee', cursive; font-size: 3.5rem; color: #ffffff; text-shadow: 3px 3px 0px var(--jeju-blue); line-height: 1; }
+        .nickname-setup-box { background: rgba(255, 255, 255, 0.95); padding: 2rem; border-radius: 24px; width: 85%; max-width: 340px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); backdrop-filter: blur(10px); display: none; }
+
+        #main-app { display: none; height: 100%; }
+        #map { width: 100%; height: 100%; }
+
+        .page-overlay {
+            position: absolute; inset: 0; background: #f9fafb; z-index: 40;
+            padding-top: 85px; padding-bottom: 90px; overflow-y: auto; display: none;
+        }
+        .page-overlay.active { display: block; }
+
+        .nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; color: #94a3b8; transition: 0.3s; }
+        .nav-item.active { color: var(--jeju-blue); }
+
+        .shutter-btn { width: 64px; height: 64px; background: var(--jeju-orange); border-radius: 50%; border: 4px solid white; box-shadow: 0 4px 12px rgba(249, 115, 22, 0.4); display: flex; align-items: center; justify-content: center; color: white; z-index: 70; transition: transform 0.1s; }
+        .shutter-btn:active { transform: scale(0.9); }
+
+        #map-search-container { position: absolute; top: 95px; left: 16px; right: 16px; z-index: 55; }
+        .search-bar { background: white; border-radius: 14px; padding: 12px 16px; display: flex; align-items: center; box-shadow: 0 4px 15px rgba(0,0,0,0.08); border: 1px solid rgba(0,0,0,0.05); }
+
+        #map-legend { position: absolute; bottom: 100px; left: 12px; right: 12px; background: rgba(255,255,255,0.95); padding: 10px; border-radius: 16px; border: 1px solid rgba(0,0,0,0.05); z-index: 50; box-shadow: 0 8px 20px rgba(0,0,0,0.1); backdrop-filter: blur(5px); }
+        .legend-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+        .legend-item { display: flex; align-items: center; gap: 3px; font-size: 7.5px; font-weight: 700; color: #475569; white-space: nowrap; }
+        .dot { width: 6px; height: 6px; border-radius: 50%; }
+        .star-dot { clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
+
+        #detail-modal { position: fixed; inset: 0; z-index: 200; background: rgba(0,0,0,0.6); display: none; align-items: flex-end; justify-content: center; }
+        .modal-content { background: white; width: 100%; max-width: 450px; border-radius: 32px 32px 0 0; max-height: 85vh; overflow-y: auto; position: relative; animation: slideUp 0.3s ease-out; }
+        @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
+        .sub-tab { padding: 6px 12px; border-radius: 20px; font-size: 11px; font-weight: bold; background: #f1f5f9; color: #64748b; cursor: pointer; }
+        .sub-tab.active { background: var(--jeju-orange); color: white; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .guide-card { background: white; border-radius: 16px; padding: 16px; margin-bottom: 16px; border: 1px solid #edf2f7; box-shadow: 0 2px 8px rgba(0,0,0,0.02); }
+        .guide-tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 9px; font-weight: 800; text-transform: uppercase; margin-bottom: 8px; }
+        
+        /* Modal Info Styles */
+        .info-row { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+        .info-icon { width: 28px; height: 28px; background: #f8fafc; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #64748b; flex-shrink: 0; font-size: 12px; }
+        .info-text { font-size: 11px; color: #334155; line-height: 1.5; font-weight: 500; }
+        .info-label { font-size: 9px; color: #94a3b8; font-weight: 800; margin-bottom: 2px; text-transform: uppercase; }
+    </style>
+</head>
+<body>
+
+    <div id="loading-screen">
+        <div id="loading-initial" class="flex flex-col items-center">
+            <h1 class="loading-logo-main">JEJU <span class="text-orange-500">GO</span></h1>
+            <div class="w-64 h-2 bg-white/20 rounded-full overflow-hidden mt-6 mb-4 backdrop-blur-sm">
+                <div id="loading-fill" class="h-full bg-orange-500 w-0 transition-all duration-100 shadow-[0_0_8px_rgba(249,115,22,0.8)]"></div>
+            </div>
+            <p class="text-white font-bold text-[10px] uppercase tracking-widest bg-blue-900/40 px-3 py-1 rounded-full">30개 이상의 스팟 데이터 로드 중...</p>
+        </div>
+        <div id="nickname-setup" class="nickname-setup-box text-center">
+            <h2 class="text-xl font-bold text-blue-900 mb-6">제주 탐험 시작</h2>
+            <input type="text" id="initial-nickname-input" class="w-full border-2 border-gray-100 rounded-xl px-4 py-3 focus:border-blue-500 outline-none mb-4 text-center font-bold" placeholder="Halla-Boy">
+            <button onclick="startApp()" class="w-full py-4 bg-blue-900 text-white rounded-xl font-bold">시작하기</button>
+        </div>
+    </div>
+
+    <!-- 상세 모달 -->
+    <div id="detail-modal" onclick="closeModal()">
+        <div class="modal-content p-0 pb-10" onclick="event.stopPropagation()">
+            <div class="w-12 h-1.5 bg-gray-200 rounded-full mx-auto my-4"></div>
+            <button class="absolute top-6 right-6 w-8 h-8 flex items-center justify-center bg-gray-100 rounded-full text-gray-500" onclick="closeModal()">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+            <div id="modal-body" class="px-6"></div>
+        </div>
+    </div>
+
+    <div id="main-app">
+        <header class="fixed top-0 left-0 right-0 paper-effect bg-white pt-8 pb-3 px-4 flex justify-between items-center shadow-sm z-[60] border-b border-gray-100">
+            <div class="flex items-center space-x-2">
+                <div class="w-9 h-9 bg-orange-100 rounded-full border border-orange-500 overflow-hidden"><img src="https://api.dicebear.com/7.x/adventurer/svg?seed=Jeju" alt="Profile"></div>
+                <div>
+                    <p class="text-[8px] text-gray-400 font-bold uppercase tracking-widest">Explorer</p>
+                    <p id="user-nickname" class="font-bold text-sm text-blue-900 leading-tight">Halla-Boy</p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-3">
+                <div class="text-right border-l pl-3 border-gray-100">
+                    <p class="text-[8px] text-gray-400 font-bold leading-tight">보유 탐나는전</p>
+                    <p class="text-sm font-black text-orange-600 leading-tight">15,000 ₩</p>
+                </div>
+                <div class="text-right border-l pl-3 border-gray-100">
+                    <p class="text-[8px] text-gray-400 font-bold leading-tight">필름</p>
+                    <p class="text-lg font-black font-mono text-blue-900 leading-tight" id="film-counter">27/27</p>
+                </div>
+            </div>
+        </header>
+
+        <main id="map-view" class="h-full relative">
+            <div id="map-search-container">
+                <div class="search-bar">
+                    <i class="fa-solid fa-magnifying-glass text-gray-400 mr-3"></i>
+                    <input type="text" placeholder="방문할 업체를 검색해보세요" class="bg-transparent border-none outline-none w-full text-xs font-bold text-gray-700">
+                    <i class="fa-solid fa-sliders text-orange-500 ml-2"></i>
+                </div>
+            </div>
+            <div id="map"></div>
+            <div id="map-legend">
+                <div class="legend-grid">
+                    <div class="legend-item"><div class="dot star-dot" style="background:#f59e0b"></div>스테이션</div>
+                    <div class="legend-item"><div class="dot" style="background:#06b6d4"></div>해변</div>
+                    <div class="legend-item"><div class="dot" style="background:#10b981"></div>오름/숲</div>
+                    <div class="legend-item"><div class="dot" style="background:#78350f"></div>한라산</div>
+                    <div class="legend-item"><div class="dot" style="background:#8b5cf6"></div>골프</div>
+                    <div class="legend-item"><div class="dot" style="background:#f43f5e"></div>헬스</div>
+                    <div class="legend-item"><div class="dot" style="background:#b91c1c"></div>액티비티</div>
+                    <div class="legend-item"><div class="dot" style="background:#1e3a8a"></div>다이빙</div>
+                </div>
+            </div>
+        </main>
+
+        <!-- [GUIDE PAGE] -->
+        <div id="guide-page" class="page-overlay paper-effect px-5">
+            <h2 class="text-xl font-bold text-blue-900 mb-6 text-center">제주 여행 가이드</h2>
+            
+            <div class="guide-card">
+                <span class="guide-tag bg-blue-100 text-blue-600">Starter Pack</span>
+                <h3 class="font-bold text-sm mb-2 text-blue-900">제주 여행 필수 준비물</h3>
+                <ul class="text-[11px] text-gray-600 space-y-2">
+                    <li class="flex items-center"><i class="fa-solid fa-check text-orange-500 mr-2"></i> 탐나는전 앱 설치 및 충전</li>
+                    <li class="flex items-center"><i class="fa-solid fa-check text-orange-500 mr-2"></i> 렌터카 예약 확인 및 면허증</li>
+                    <li class="flex items-center"><i class="fa-solid fa-check text-orange-500 mr-2"></i> 변덕스러운 날씨 대비 경량 외투</li>
+                </ul>
+            </div>
+
+            <div class="guide-card">
+                <span class="guide-tag bg-orange-100 text-orange-600">Local Tip</span>
+                <h3 class="font-bold text-sm mb-2 text-blue-900">탐나는전 100% 활용하기</h3>
+                <p class="text-[10px] text-gray-500 leading-relaxed mb-3">제주 지역 화폐 '탐나는전'은 가맹점 이용 시 캐시백 혜택을 제공합니다.</p>
+                <div class="bg-gray-50 p-3 rounded-lg border border-dashed border-gray-200">
+                    <p class="text-[9px] font-bold text-blue-800"><i class="fa-solid fa-circle-info mr-1"></i> 사용 팁</p>
+                    <p class="text-[9px] text-gray-500">전통시장, 로컬 카페, 일부 맛집에서 사용 가능하며 소득 공제 혜택도 놓치지 마세요. 가맹점 마크를 확인하세요!</p>
+                </div>
+            </div>
+
+            <div class="guide-card">
+                <span class="guide-tag bg-emerald-100 text-emerald-600">Nature Rule</span>
+                <h3 class="font-bold text-sm mb-2 text-blue-900">친환경 제주 여행</h3>
+                <p class="text-[10px] text-gray-500 leading-relaxed">제주의 자연을 보호하기 위해 다회용 컵 사용과 쓰레기 되가져가기를 실천해주세요. 많은 카페에서 텀블러 사용 시 할인을 제공합니다.</p>
+            </div>
+
+            <div class="guide-card">
+                <span class="guide-tag bg-purple-100 text-purple-600">Transportation</span>
+                <h3 class="font-bold text-sm mb-2 text-blue-900">제주 이동 수단 안내</h3>
+                <p class="text-[10px] text-gray-500 leading-relaxed">급행 버스와 해안도로 버스를 잘 활용하면 뚜벅이 여행도 즐겁습니다. 카카오맵의 실시간 버스 정보를 확인하세요.</p>
+            </div>
+
+            <div class="mb-10 opacity-50 text-center"><p class="text-[9px] font-bold text-gray-400">Copyright 2024 JEJU-GO All Rights Reserved.</p></div>
+        </div>
+
+        <!-- [LOG PAGE] -->
+        <div id="log-page" class="page-overlay paper-effect px-5">
+            <div class="flex justify-between items-end mb-4">
+                <h2 class="text-xl font-bold text-blue-900">나의 탐험 도감</h2>
+                <span id="log-count" class="text-[10px] font-bold text-orange-500 bg-orange-50 px-2 py-1 rounded">수집: 0개</span>
+            </div>
+            <div id="log-grid" class="grid grid-cols-2 gap-4"></div>
+        </div>
+
+        <!-- [WALLET PAGE] -->
+        <div id="wallet-page" class="page-overlay paper-effect px-5">
+            <div class="bg-gradient-to-br from-orange-600 to-orange-400 p-6 rounded-2xl text-white shadow-xl mb-6 relative overflow-hidden">
+                <p class="text-[10px] opacity-80 font-bold mb-1 uppercase tracking-widest">현재 보유 탐나는전</p>
+                <div class="flex justify-between items-center">
+                    <div class="flex items-baseline space-x-1"><h3 class="text-3xl font-black">15,000</h3><span class="text-sm font-bold">₩</span></div>
+                    <button class="bg-white/20 hover:bg-white/30 backdrop-blur-md px-4 py-2 rounded-xl text-[11px] font-black border border-white/30">충전하기</button>
+                </div>
+            </div>
+            <div class="flex space-x-2 mb-5 overflow-x-auto pb-1 no-scrollbar">
+                <div class="sub-tab active" id="tab-shop" onclick="switchWalletTab('shop')">포인트샵</div>
+                <div class="sub-tab" id="tab-coupons" onclick="switchWalletTab('coupons')">쿠폰함</div>
+                <div class="sub-tab" id="tab-info" onclick="switchWalletTab('info')">안내/사용처</div>
+            </div>
+            
+            <div id="wallet-content-shop" class="wallet-section grid grid-cols-2 gap-3">
+                <div class="bg-white p-4 rounded-xl border border-gray-100 text-center">
+                    <div class="w-full aspect-square bg-orange-50 rounded-lg flex items-center justify-center mb-2"><i class="fa-solid fa-ticket text-orange-400 text-xl"></i></div>
+                    <p class="text-[11px] font-bold">무료 인화권</p>
+                    <p class="text-[10px] text-orange-600 font-bold">2,000 ₩</p>
+                </div>
+                <div class="bg-white p-4 rounded-xl border border-gray-100 text-center">
+                    <div class="w-full aspect-square bg-orange-50 rounded-lg flex items-center justify-center mb-2"><i class="fa-solid fa-film text-orange-400 text-xl"></i></div>
+                    <p class="text-[11px] font-bold">필름 1롤 추가</p>
+                    <p class="text-[10px] text-orange-600 font-bold">8,000 ₩</p>
+                </div>
+            </div>
+            
+            <div id="wallet-content-coupons" class="wallet-section hidden space-y-3">
+                <div class="bg-white p-4 rounded-xl border-l-4 border-orange-500 flex justify-between items-center shadow-sm">
+                    <div>
+                        <p class="text-[9px] font-bold text-orange-500">웰컴 쿠폰</p>
+                        <h4 class="text-xs font-bold text-blue-900">제주 로컬 카페 10% 할인</h4>
+                        <p class="text-[8px] text-gray-400">유효기간: 2024.12.31까지</p>
+                    </div>
+                    <button class="bg-gray-100 px-3 py-1.5 rounded-lg text-[9px] font-black text-gray-500">사용완료</button>
+                </div>
+                <div class="bg-white p-4 rounded-xl border-l-4 border-blue-500 flex justify-between items-center shadow-sm opacity-60">
+                    <div>
+                        <p class="text-[9px] font-bold text-blue-500">액티비티 할인</p>
+                        <h4 class="text-xs font-bold text-blue-900">서핑 강습 5,000원 할인</h4>
+                        <p class="text-[8px] text-gray-400">유효기간: 만료됨</p>
+                    </div>
+                    <button class="bg-gray-100 px-3 py-1.5 rounded-lg text-[9px] font-black text-gray-500" disabled>기간만료</button>
+                </div>
+                <div class="bg-white p-4 rounded-xl border-l-4 border-emerald-500 flex justify-between items-center shadow-sm">
+                    <div>
+                        <p class="text-[9px] font-bold text-emerald-500">특산물 쿠폰</p>
+                        <h4 class="text-xs font-bold text-blue-900">동문시장 오메기떡 증정</h4>
+                        <p class="text-[8px] text-gray-400">유효기간: 2024.12.31까지</p>
+                    </div>
+                    <button class="bg-orange-500 px-3 py-1.5 rounded-lg text-[9px] font-black text-white">사용하기</button>
+                </div>
+            </div>
+            
+            <div id="wallet-content-info" class="wallet-section hidden space-y-4">
+                <div class="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
+                    <h4 class="text-xs font-black text-blue-900 mb-3 uppercase tracking-tighter"><i class="fa-solid fa-circle-question mr-2 text-orange-500"></i> 탐나는전이란?</h4>
+                    <p class="text-[10px] text-gray-600 leading-relaxed">제주특별자치도에서 발행하는 지역 화폐로, 지역 내 소비 유도와 소상공인 지원을 위해 발행됩니다. 가맹점에서 결제 시 다양한 혜택과 캐시백을 받을 수 있습니다.</p>
+                </div>
+                <div class="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
+                    <h4 class="text-xs font-black text-blue-900 mb-3 uppercase tracking-tighter"><i class="fa-solid fa-location-dot mr-2 text-orange-500"></i> 주요 사용처 안내</h4>
+                    <div class="space-y-3">
+                        <div class="p-3 bg-gray-50 rounded-xl">
+                            <p class="text-[10px] font-bold text-gray-800 mb-1">전통시장 및 로컬 샵</p>
+                            <p class="text-[9px] text-gray-500">동문시장, 올레시장, 성산 로컬 소품샵 등</p>
+                        </div>
+                        <div class="p-3 bg-gray-50 rounded-xl">
+                            <p class="text-[10px] font-bold text-gray-800 mb-1">로컬 카페 및 일반 음식점</p>
+                            <p class="text-[9px] text-gray-500">연 매출 30억 이하의 도내 소상공인 가맹점</p>
+                        </div>
+                        <div class="p-3 bg-gray-50 rounded-xl">
+                            <p class="text-[10px] font-bold text-gray-800 mb-1">편의점 및 마트</p>
+                            <p class="text-[9px] text-gray-500">일부 가맹점으로 등록된 중소형 마트</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <nav class="fixed bottom-0 left-0 right-0 h-20 bg-white border-t border-gray-100 flex items-center z-[60] px-2 shadow-lg pb-4">
+            <div class="nav-item active" onclick="switchTab('map')"><i class="fa-solid fa-map-location-dot text-xl mb-0.5"></i><span class="text-[9px] font-bold">지도</span></div>
+            <div class="nav-item" onclick="switchTab('guide')"><i class="fa-solid fa-compass text-xl mb-0.5"></i><span class="text-[9px] font-bold">가이드</span></div>
+            <div class="shutter-nav-container flex flex-col items-center">
+                <button class="shutter-btn" onclick="takePhoto()"><i class="fa-solid fa-camera text-2xl"></i></button>
+            </div>
+            <div class="nav-item" onclick="switchTab('log')"><i class="fa-solid fa-images text-xl mb-0.5"></i><span class="text-[9px] font-bold">도감</span></div>
+            <div class="nav-item" onclick="switchTab('wallet')"><i class="fa-solid fa-wallet text-xl mb-0.5"></i><span class="text-[9px] font-bold">지갑</span></div>
+        </nav>
+    </div>
+
+    <script>
+        const spots = [
+            // Stations (1-5)
+            { name: "제주공항 스테이션", lat: 33.5104, lng: 126.4913, type: "station", addr: "제주특별자치도 제주시 공항로 2 (용담이동)", tel: "064-123-4567", time: "06:00 - 22:00", site: "https://www.airport.co.kr", desc: "공항 1층 5번 게이트 앞 거점", rec: "용담 해안도로", stay: "신라스테이 제주" },
+            { name: "제주항 스테이션", lat: 33.5268, lng: 126.5433, type: "station", addr: "제주특별자치도 제주시 임항로 111 (건입동)", tel: "064-123-4568", time: "08:00 - 20:00", site: "https://jeju.mof.go.kr", desc: "제주항 여객터미널 거점", rec: "동문시장", stay: "호텔 리젠트마린" },
+            { name: "애월 한담 스테이션", lat: 33.4623, lng: 126.3106, type: "station", addr: "제주특별자치도 제주시 애월읍 애월로 1길 24", tel: "064-123-4569", time: "09:00 - 18:00", site: "https://visitjeju.net", desc: "한담해안산책로 입구 거점", rec: "랜디스 도넛", stay: "다인오세아노" },
+            { name: "서귀포 올레 스테이션", lat: 33.2494, lng: 126.5621, type: "station", addr: "제주특별자치도 서귀포시 중앙로 62번길 18", tel: "064-123-4570", time: "09:00 - 21:00", site: "https://visitjeju.net", desc: "올레시장 입구 인포센터 거점", rec: "이중섭 거리", stay: "호텔 브릿지 서귀포" },
+            { name: "성산 일출 스테이션", lat: 33.4582, lng: 126.9422, type: "station", addr: "제주특별자치도 서귀포시 성산읍 성산등용로 17", tel: "064-123-4571", time: "08:00 - 18:00", site: "https://visitjeju.net", desc: "성산일출봉 주차장 초입 거점", rec: "우도행 선착장", stay: "플레이스 캠프 제주" },
+            
+            // Beaches (6-12)
+            { name: "협재 해수욕장", lat: 33.3938, lng: 126.2394, type: "beach", addr: "제주 제주시 한림읍 한림로 329-10", tel: "064-728-3981", time: "연중무휴", site: "https://visitjeju.net", desc: "비양도가 보이는 에메랄드빛 바다", rec: "금능 해수욕장", stay: "블루스프링 호텔" },
+            { name: "함덕 해수욕장", lat: 33.5430, lng: 126.6692, type: "beach", addr: "제주 제주시 조천읍 신북로 525", tel: "064-728-3989", time: "연중무휴", site: "https://visitjeju.net", desc: "서우봉이 감싸주는 잔잔한 바다", rec: "서우봉 산책로", stay: "유탑유블레스" },
+            { name: "곽지 해수욕장", lat: 33.4510, lng: 126.3112, type: "beach", addr: "제주 제주시 애월읍 곽지리", tel: "064-728-3985", time: "연중무휴", site: "https://visitjeju.net", desc: "과물노천탕이 유명한 넓은 백사장", rec: "애월 카페거리", stay: "마레보 리조트" },
+            { name: "월정리 해변", lat: 33.5558, lng: 126.7958, type: "beach", addr: "제주 제주시 구좌읍 월정리", tel: "064-728-3394", time: "연중무휴", site: "https://visitjeju.net", desc: "카페 거리가 매력적인 달 모양 바다", rec: "평대리 비자림", stay: "아쿠아뷰티크" },
+            { name: "금능 해수욕장", lat: 33.3892, lng: 126.2355, type: "beach", addr: "제주 제주시 한림읍 금능리", tel: "064-728-3981", time: "연중무휴", site: "https://visitjeju.net", desc: "이국적인 야자수 숲이 있는 해변", rec: "한림공원", stay: "라온호텔" },
+            { name: "김녕 해수욕장", lat: 33.5575, lng: 126.7592, type: "beach", addr: "제주 제주시 구좌읍 김녕리", tel: "064-728-3988", time: "연중무휴", site: "https://visitjeju.net", desc: "요트 투어로 유명한 푸른 바다", rec: "만장굴", stay: "김녕회관" },
+            { name: "중문 색달 해수욕장", lat: 33.2448, lng: 126.4124, type: "beach", addr: "제주 서귀포시 색달동", tel: "064-760-4993", time: "연중무휴", site: "https://visitjeju.net", desc: "서퍼들의 성지, 웅장한 절벽", rec: "천제연 폭포", stay: "그랜드 조선 제주" },
+
+            // Oreums/Forest (13-20)
+            { name: "사려니숲길", lat: 33.4022, lng: 126.6521, type: "oreum", addr: "제주 제주시 조천읍 바농오름 일대", tel: "064-900-8800", time: "09:00 - 17:00", site: "https://forest.go.kr", desc: "삼나무가 울창한 힐링 숲", rec: "붉은오름", stay: "에코랜드 호텔" },
+            { name: "새별오름", lat: 33.3663, lng: 126.3563, type: "oreum", addr: "제주 제주시 애월읍 봉성리 산59-8", tel: "064-728-2752", time: "상시개방", site: "https://visitjeju.net", desc: "억새 물결이 장관인 서부 대표 오름", rec: "나홀로나무", stay: "핀크스 포도호텔" },
+            { name: "백약이오름", lat: 33.4402, lng: 126.8122, type: "oreum", addr: "제주 서귀포시 표선면 성읍리 산1", tel: "064-760-4451", time: "상시개방", site: "https://visitjeju.net", desc: "계단길이 예쁜 동부 오름", rec: "아부오름", stay: "휘닉스 섭지코지" },
+            { name: "비자림", lat: 33.4912, lng: 126.7712, type: "oreum", addr: "제주 제주시 구좌읍 비자숲길 55", tel: "064-710-7912", time: "09:00 - 18:00", site: "https://visitjeju.net", desc: "수천 년 비자나무의 숨결", rec: "메이즈랜드", stay: "해비치 리조트" },
+            { name: "교래 자연휴양림", lat: 33.4412, lng: 126.6612, type: "oreum", addr: "제주 제주시 조천읍 남조로 2023", tel: "064-710-8673", time: "09:00 - 18:00", site: "https://visitjeju.net", desc: "곶자왈 생태를 체험하는 숲", rec: "에코랜드", stay: "베스트웨스턴" },
+            { name: "산굼부리", lat: 33.4312, lng: 126.7112, type: "oreum", addr: "제주 제주시 조천읍 비자림로 768", tel: "064-783-9900", time: "09:00 - 18:40", site: "http://sangumburi.net", desc: "거대한 분화구와 억새의 조화", rec: "돌문화공원", stay: "스위스마을" },
+            { name: "용눈이오름", lat: 33.4562, lng: 126.8312, type: "oreum", addr: "제주 제주시 구좌읍 종달리 산28", tel: "064-728-3394", time: "상시개방", site: "https://visitjeju.net", desc: "곡선이 아름다운 제주의 능선", rec: "레일바이크", stay: "코업시티호텔" },
+            { name: "수월봉", lat: 33.2952, lng: 126.1612, type: "oreum", addr: "제주 제주시 한경면 고산리", tel: "064-728-3123", time: "상시개방", site: "https://visitjeju.net", desc: "해질녘 노을이 가장 예쁜 절벽", rec: "차귀도", stay: "라운드스테이" },
+
+            // Mountain/Hallasan (21-23)
+            { name: "백록담 (한라산)", lat: 33.3617, lng: 126.5332, type: "mountain", addr: "제주 제주시 해안동 산1", tel: "064-713-9950", time: "06:00 입산제한 있음", site: "https://jeju.go.kr/hallasan", desc: "제주의 영산, 대한민국 최고봉", rec: "관음사 코스", stay: "난타 호텔" },
+            { name: "영실 코스", lat: 33.3512, lng: 126.4712, type: "mountain", addr: "제주 서귀포시 하원동 산1-4", tel: "064-747-9950", time: "일출 - 14:00", site: "https://jeju.go.kr/hallasan", desc: "가장 아름다운 한라산 등반로", rec: "윗세오름", stay: "WE 호텔" },
+            { name: "어리목 코스", lat: 33.3912, lng: 126.4912, type: "mountain", addr: "제주 제주시 해안동 산 220-1", tel: "064-713-9950", time: "일출 - 14:00", site: "https://jeju.go.kr/hallasan", desc: "초보자도 즐기기 좋은 산행길", rec: "어승생악", stay: "메종글래드 제주" },
+
+            // Activities (24-30)
+            { name: "9.81 파크", lat: 33.385, lng: 126.375, type: "cart", addr: "제주 제주시 애월읍 천덕로 880-24", tel: "1833-9810", time: "09:00 - 18:30", site: "https://981park.com", desc: "중력으로 즐기는 레이싱", rec: "카멜리아힐", stay: "신화월드 리조트" },
+            { name: "제주 카트 클럽", lat: 33.2612, lng: 126.4112, type: "cart", addr: "제주 서귀포시 중문동", tel: "064-738-8255", time: "09:00 - 18:00", site: "https://visitjeju.net", desc: "중문에서 즐기는 짜릿한 카트", rec: "여미지식물원", stay: "부영호텔" },
+            { name: "문섬 다이빙 스팟", lat: 33.2312, lng: 126.5612, type: "marine", addr: "제주 서귀포시 서귀동 문섬", tel: "064-111-2222", time: "업체별 상이", site: "https://visitjeju.net", desc: "형형색색 산호초를 보는 다이빙", rec: "천지연폭포", stay: "골든데이지" },
+            { name: "범섬 다이빙", lat: 33.2212, lng: 126.5112, type: "marine", addr: "제주 서귀포시 법환동 범섬", tel: "064-222-3333", time: "08:00 - 17:00", site: "https://visitjeju.net", desc: "웅장한 수중 동굴 체험", rec: "법환포구", stay: "켄싱턴 리조트" },
+            { name: "블랙스톤 CC", lat: 33.3212, lng: 126.2912, type: "golf", addr: "제주 제주시 한림읍 금악리", tel: "064-796-0777", time: "06:00 - 19:00", site: "http://blackstoneresort.com", desc: "고급스러운 숲속 라운딩", rec: "협재해변", stay: "빌라드애월" },
+            { name: "핀크스 GC", lat: 33.3012, lng: 126.3812, type: "golf", addr: "제주 서귀포시 안덕면 상천리", tel: "064-793-5200", time: "06:00 - 20:00", site: "https://thepinx.co.kr", desc: "세계 100대 골프장 중 하나", rec: "방주교회", stay: "포도호텔" },
+            { name: "제주 크로스핏 센터", lat: 33.4912, lng: 126.5312, type: "gym", addr: "제주 제주시 이도이동", tel: "064-555-6666", time: "07:00 - 22:00", site: "https://instagram.com", desc: "제주 도민들의 핫한 운동 공간", rec: "전농로", stay: "오션스위츠" }
+        ];
+
+        const typeConfig = {
+            station: { color: "#f59e0b", isStar: true },
+            beach: { color: "#06b6d4" },
+            oreum: { color: "#10b981" },
+            mountain: { color: "#78350f" },
+            golf: { color: "#8b5cf6" },
+            gym: { color: "#f43f5e" },
+            cart: { color: "#b91c1c" },
+            marine: { color: "#1e3a8a" }
+        };
+
+        const capturedPhotos = [];
+
+        window.onload = function() {
+            let width = 0;
+            const interval = setInterval(() => {
+                if (width >= 100) {
+                    clearInterval(interval);
+                    document.getElementById('loading-initial').style.display = 'none';
+                    document.getElementById('nickname-setup').style.display = 'block';
+                } else { width += 5; document.getElementById('loading-fill').style.width = width + '%'; }
+            }, 30);
+        };
+
+        function startApp() {
+            const nickname = document.getElementById('initial-nickname-input').value.trim() || "Halla-Boy";
+            document.getElementById('user-nickname').innerText = nickname;
+            document.getElementById('loading-screen').style.opacity = '0';
+            setTimeout(() => {
+                document.getElementById('loading-screen').style.display = 'none';
+                document.getElementById('main-app').style.display = 'block';
+                initMap();
+            }, 600);
+        }
+
+        function initMap() {
+            if (typeof google === 'undefined') return;
+            const map = new google.maps.Map(document.getElementById("map"), {
+                zoom: 10, center: { lat: 33.3846, lng: 126.5535 },
+                disableDefaultUI: true,
+                styles: [
+                    { "featureType": "poi", "stylers": [{ "visibility": "off" }] },
+                    { "featureType": "transit", "stylers": [{ "visibility": "simplified" }] }
+                ]
+            });
+
+            spots.forEach(spot => {
+                const config = typeConfig[spot.type] || { color: "#666" };
+                const marker = new google.maps.Marker({
+                    position: { lat: spot.lat, lng: spot.lng },
+                    map: map,
+                    icon: config.isStar ? {
+                        path: "M 0,-10 L 2.35,-3.27 L 9.51,-3.27 L 3.73,0.92 L 5.88,7.73 L 0,3.54 L -5.88,7.73 L -3.73,0.92 L -9.51,-3.27 L -2.35,-3.27 Z",
+                        fillColor: config.color, fillOpacity: 1, strokeWeight: 2, strokeColor: "#FFFFFF", scale: 1.5
+                    } : {
+                        path: google.maps.SymbolPath.CIRCLE,
+                        fillColor: config.color, fillOpacity: 0.9, strokeWeight: 2, strokeColor: "#FFFFFF", scale: 7
+                    }
+                });
+                marker.addListener("click", () => showDetail(spot));
+            });
+        }
+
+        function showDetail(spot) {
+            const modal = document.getElementById('detail-modal');
+            const body = document.getElementById('modal-body');
+            const config = typeConfig[spot.type];
+            
+            body.innerHTML = `
+                <div class="mb-6">
+                    <p class="text-[10px] font-black uppercase mb-1 tracking-widest" style="color:${config.color}">${spot.type}</p>
+                    <h3 class="text-2xl font-black text-blue-900 mb-2 leading-tight">${spot.name}</h3>
+                    <p class="text-[12px] text-gray-500 font-medium leading-relaxed">${spot.desc}</p>
+                </div>
+
+                <div class="bg-gray-50 rounded-2xl p-5 space-y-4 mb-6">
+                    <div class="info-row">
+                        <div class="info-icon"><i class="fa-solid fa-location-dot"></i></div>
+                        <div>
+                            <p class="info-label">Address</p>
+                            <p class="info-text">${spot.addr || "정보가 없습니다."}</p>
+                        </div>
+                    </div>
+                    <div class="info-row">
+                        <div class="info-icon"><i class="fa-solid fa-phone"></i></div>
+                        <div>
+                            <p class="info-label">Contact</p>
+                            <p class="info-text">${spot.tel || "정보가 없습니다."}</p>
+                        </div>
+                    </div>
+                    <div class="info-row">
+                        <div class="info-icon"><i class="fa-solid fa-clock"></i></div>
+                        <div>
+                            <p class="info-label">Opening Hours</p>
+                            <p class="info-text">${spot.time || "정보가 없습니다."}</p>
+                        </div>
+                    </div>
+                    <div class="info-row">
+                        <div class="info-icon"><i class="fa-solid fa-globe"></i></div>
+                        <div>
+                            <p class="info-label">Website</p>
+                            <a href="${spot.site}" target="_blank" class="info-text text-blue-600 underline">${spot.site || "정보가 없습니다."}</a>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 mb-6">
+                    <div class="bg-blue-50/50 p-4 rounded-xl border border-blue-100">
+                        <p class="text-[9px] font-black text-blue-600 uppercase mb-1">근처 추천</p>
+                        <p class="text-[11px] font-bold text-blue-900">${spot.rec}</p>
+                    </div>
+                    <div class="bg-orange-50/50 p-4 rounded-xl border border-orange-100">
+                        <p class="text-[9px] font-black text-orange-600 uppercase mb-1">인기 숙소</p>
+                        <p class="text-[11px] font-bold text-orange-900">${spot.stay}</p>
+                    </div>
+                </div>
+
+                <div class="flex gap-2">
+                    <button class="flex-1 py-4 bg-gray-100 text-gray-700 rounded-2xl font-bold text-xs" onclick="closeModal()">닫기</button>
+                    <button class="flex-[2] py-4 bg-blue-900 text-white rounded-2xl font-bold text-xs shadow-lg shadow-blue-900/20">
+                        예약/이동하기
+                    </button>
+                </div>
+            `;
+            modal.style.display = 'flex';
+        }
+
+        function closeModal() { document.getElementById('detail-modal').style.display = 'none'; }
+
+        function takePhoto() {
+            const counter = document.getElementById('film-counter');
+            let count = parseInt(counter.innerText.split('/')[0]);
+            if (count > 0) {
+                counter.innerText = `${count - 1}/27`;
+                const flash = document.createElement('div');
+                flash.className = 'fixed inset-0 bg-white z-[100] transition-opacity duration-300 pointer-events-none opacity-100';
+                document.body.appendChild(flash);
+                setTimeout(() => { flash.style.opacity = '0'; setTimeout(() => flash.remove(), 300); }, 50);
+                const randomSpot = spots[Math.floor(Math.random() * spots.length)];
+                setTimeout(() => addPhotoToLog(randomSpot.name), 400);
+            }
+        }
+
+        function addPhotoToLog(spotName) {
+            const grid = document.getElementById('log-grid');
+            const now = new Date();
+            const dateStr = `${now.getFullYear()}.${String(now.getMonth()+1).padStart(2,'0')}.${String(now.getDate()).padStart(2,'0')}`;
+            const item = document.createElement('div');
+            item.className = 'bg-white p-2 border border-gray-200 shadow-sm rounded-lg';
+            item.innerHTML = `
+                <img src="https://images.unsplash.com/photo-1506190500382-d285dcb39877?auto=format&fit=crop&q=80&w=300" class="w-full aspect-square object-cover rounded-md mb-2">
+                <p class="text-[9px] font-black text-blue-900 truncate"># ${spotName}</p>
+                <p class="text-[7px] text-gray-400">${dateStr} 촬영</p>
+            `;
+            grid.prepend(item);
+            capturedPhotos.push({ spotName, dateStr });
+            document.getElementById('log-count').innerText = `수집: ${capturedPhotos.length}개`;
+        }
+
+        function switchTab(tab) {
+            document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
+            document.querySelectorAll('.page-overlay').forEach(page => page.classList.remove('active'));
+            const mapSearch = document.getElementById('map-search-container');
+            const mapLegend = document.getElementById('map-legend');
+            
+            if (tab === 'map') {
+                mapSearch.style.display = 'block';
+                mapLegend.style.display = 'block';
+            } else {
+                mapSearch.style.display = 'none';
+                mapLegend.style.display = 'none';
+            }
+
+            const activeNav = document.querySelector(`.nav-item[onclick*="'${tab}'"]`);
+            if (activeNav) activeNav.classList.add('active');
+            if (tab !== 'map') document.getElementById(`${tab}-page`).classList.add('active');
+        }
+
+        function switchWalletTab(subTab) {
+            document.querySelectorAll('.sub-tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.wallet-section').forEach(s => s.classList.add('hidden'));
+            document.getElementById(`tab-${subTab}`).classList.add('active');
+            document.getElementById(`wallet-content-${subTab}`).classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
